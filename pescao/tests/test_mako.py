@@ -150,7 +150,7 @@ class OffAndOn(unittest.TestCase):
 
 
 class MakoUiRules(unittest.TestCase):
-    """The side effects mako-ui (MAKO 5.0) applies when an option changes."""
+    """The side effects mako-ui (MAKO 5.5) applies when an option changes."""
 
     def profile(self, **kw):
         data = {"version": 2, "global": {"allow_fp16": False}, "profile": [{"name": "p", "flow_scale": 0.5, "performance_mode": False, **kw}]}
@@ -183,6 +183,9 @@ class MakoUiRules(unittest.TestCase):
         data, p = self.profile(multiplier=2)
         p = {k: p[k] for k in sorted(p)}
         mako.change(data, p, "frame_generation_model", "mako-fg")
+        mako.change(data, p, "anti_lag", True)
+        mako.change(data, p, "overlay", True)
+        mako.change(data, p, "overlay_style", "bar")
         self.assertEqual(list(p), sorted(p))
 
     def test_the_model_sets_ultra_s_flow_scale(self):

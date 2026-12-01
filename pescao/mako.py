@@ -6,8 +6,9 @@ on its own (tests/test_mako.py).
     [global]            allow_fp16, dll (optional)
     [[profile]]         name, active_in = ["<steam appid>", "Game.exe", …], multiplier, …
                         (MAKO 5.0 added frame_generation_model, mako_fg_mode and
-                        mailbox_presentation_compatibility; MAKO uses its defaults
-                        for those a profile doesn't have, and so does Pescao.)
+                        mailbox_presentation_compatibility; 5.5 added anti_lag and
+                        overlay options; MAKO uses its defaults for those a profile
+                        doesn't have, and so does Pescao.)
     [profile.handheld]  optional (MAKO 4.5+, set in mako-ui), with [profile.docked]: the
     [profile.docked]    profile's options on battery and on AC. Pescao edits one general
                         set of options, so it only offers to remove these (unify).
@@ -162,7 +163,7 @@ def ultra_flow_scale(profile):
 
 
 def change(data, profile, key, value):
-    """Set one profile option with the side effects mako-ui (MAKO 5.0) applies, so a
+    """Set one profile option with the side effects mako-ui (MAKO 5.5) applies, so a
     profile edited here ends up as mako-ui would leave it. ValueError if the option is
     locked by another one. Returns the keys changed besides `key`."""
     also = {}

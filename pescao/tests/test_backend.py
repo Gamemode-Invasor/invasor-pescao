@@ -142,7 +142,7 @@ class Backend(unittest.TestCase):
         self.b.setup(self.ctx)
         self.b.updates.PREFIX = Path(d.name) / ".local"
         # The MAKO this Pescao is for; never the one installed on the machine running the tests.
-        self.b.updates.installed = lambda: {"version": "5.0.0", "path": "/x", "local": True, "owner": "standalone"}
+        self.b.updates.installed = lambda: {"version": "5.5.0", "path": "/x", "local": True, "owner": "standalone"}
 
     def file(self):
         return tomllib.loads(self.path.read_text())
@@ -234,6 +234,51 @@ class Backend(unittest.TestCase):
         self.assertEqual((copy["frame_generation_model"], copy["mako_fg_mode"], copy["mailbox_presentation_compatibility"]),
                          ("lossless-scaling", "quality", True))
 
+    def test_mako_5_5_options(self):
+        # A profile from before MAKO 5.5 shows MAKO's defaults for anti_lag and overlay.
+        got = self.b.profile_get("default")
+        self.assertEqual(
+            (got["anti_lag"], got["overlay"], got["overlay_style"], got["overlay_bar_position"],
+             got["overlay_position"], got["overlay_size"], got["overlay_opacity"]),
+            (False, False, "rectangle", "top", "top-left", "medium", 100),
+        )
+        for key, value in (
+            ("anti_lag", True),
+            ("overlay", True),
+            ("overlay_style", "bar"),
+            ("overlay_bar_position", "bottom"),
+            ("overlay_position", "bottom-right"),
+            ("overlay_size", "large"),
+            ("overlay_opacity", 75),
+        ):
+            self.assertEqual(self.b.profile_set("default", key, value), value)
+        self.assertEqual(self.b.profile_set("default", "overlay_opacity", 2), 10)  # clamped to min
+        self.assertEqual(self.b.profile_set("default", "overlay_opacity", 75), 75)
+        for key, value in (
+            ("anti_lag", "yes"),
+            ("overlay", 1),
+            ("overlay_style", "compact"),
+            ("overlay_bar_position", "left"),
+            ("overlay_position", "middle"),
+            ("overlay_size", "huge"),
+            ("overlay_opacity", "high"),
+        ):
+            with self.subTest(key=key, value=value), self.assertRaises(schema.InvalidArgument):
+                self.b.profile_set("default", key, value)
+        p = self.file()["profile"][0]
+        self.assertEqual(list(p), sorted(p))
+        self.assertEqual(
+            (p["anti_lag"], p["overlay"], p["overlay_style"], p["overlay_bar_position"],
+             p["overlay_position"], p["overlay_size"], p["overlay_opacity"]),
+            (True, True, "bar", "bottom", "bottom-right", "large", 75),
+        )
+        self.b.profile_create("copy", copy_from="default")
+        copy = self.file()["profile"][1]
+        self.assertEqual(
+            (copy["anti_lag"], copy["overlay"], copy["overlay_style"], copy["overlay_opacity"]),
+            (True, True, "bar", 75),
+        )
+
     def test_global(self):
         self.assertEqual(self.b.global_get(), {"allow_fp16": True, "dll": ""})
         self.b.global_set("allow_fp16", False)
@@ -260,7 +305,7 @@ class Backend(unittest.TestCase):
             self.b.profiles()
 
     def test_new_profiles_match_mako_ui(self):
-        # A profile as mako-ui creates it (MAKO 5.0.0), keys in its order.
+        # A profile as mako-ui creates it (MAKO 5.5.0), keys in its order.
         mako_ui = tomllib.loads("""[[profile]]
 adaptive = false
 adaptive_auto_base_fps_cap = false
@@ -268,6 +313,7 @@ adaptive_fractional_real_frame_priority = "auto"
 adaptive_max_multiplier = 3
 adaptive_stable_cadence = true
 adaptive_target_refresh_rate = false
+anti_lag = false
 base_fps_cap = 0
 dynamic_cadence_probe_interval_seconds = 2.0
 dynamic_cadence_recovery = false
@@ -283,6 +329,12 @@ mailbox_presentation_compatibility = false
 mako_fg_mode = "balanced"
 multiplier = 2
 name = "nuevo"
+overlay = false
+overlay_bar_position = "top"
+overlay_opacity = 100
+overlay_position = "top-left"
+overlay_size = "medium"
+overlay_style = "rectangle"
 pacing = "none"
 performance_mode = false
 scaling_enabled = false
@@ -310,14 +362,14 @@ ultra_performance = false
     def test_updates_only_install_when_newer(self):
         u = self.b.updates
         calls = []
-        self.ctx.http.releases = github("5.1.0")
+        self.ctx.http.releases = github("5.6.0")
         u.install = lambda archive, expected, extract: calls.append((Path(archive).read_bytes(), expected)) or "done"
         mine = {"path": "/x", "local": True, "owner": "standalone"}
-        for have, state in ((None, "not_installed"), ({**mine, "version": "5.1.0"}, "up_to_date"),
-                            ({**mine, "version": "5.2.0"}, "ahead"),
-                            ({**mine, "version": "5.0.0", "owner": "decky"}, "decky"),
-                            ({**mine, "version": "5.0.0", "local": False}, "system"),
-                            ({**mine, "version": "5.0.0"}, "newer_available")):
+        for have, state in ((None, "not_installed"), ({**mine, "version": "5.6.0"}, "up_to_date"),
+                            ({**mine, "version": "5.7.0"}, "ahead"),
+                            ({**mine, "version": "5.5.0", "owner": "decky"}, "decky"),
+                            ({**mine, "version": "5.5.0", "local": False}, "system"),
+                            ({**mine, "version": "5.5.0"}, "newer_available")):
             u.installed = lambda have=have: have
             with self.subTest(state=state):
                 self.assertEqual(self.b.update_status()["state"], state)
@@ -325,18 +377,18 @@ ultra_performance = false
                     with self.assertRaises(schema.InvalidArgument):
                         self.b.update_install()
                 else:
-                    self.assertEqual(self.b.update_install(), {"installed": "5.1.0"})
-        self.assertEqual(calls, [(b"tarball", "5.1.0")] * 2)
-        name = "MAKO-Renderer-v5.1.0-linux.tar.xz"
-        url = f"https://github.com/eugeniosegala/MAKO/releases/download/render-v5.1.0/{name}"
+                    self.assertEqual(self.b.update_install(), {"installed": "5.6.0"})
+        self.assertEqual(calls, [(b"tarball", "5.6.0")] * 2)
+        name = "MAKO-Renderer-v5.6.0-linux.tar.xz"
+        url = f"https://github.com/eugeniosegala/MAKO/releases/download/render-v5.6.0/{name}"
         self.assertEqual([c[:3] for c in self.ctx.http.calls], [(url, name, ("sha256", "ab" * 32))] * 2)  # checked: no question
         self.assertEqual([c[3] for c in self.ctx.http.calls], self.ctx.tasks)
-        self.assertEqual(self.ctx.tasks[0].label, "Updating MAKO Renderer to 5.1.0")
+        self.assertEqual(self.ctx.tasks[0].label, "Updating MAKO Renderer to 5.6.0")
         self.assertEqual(list((u.PREFIX / "share").iterdir()), [])  # the download is removed
 
     def test_without_github_s_checksum_invasor_asks(self):
         u = self.b.updates
-        self.ctx.http.releases = github("5.1.0", sha256=None)
+        self.ctx.http.releases = github("5.6.0", sha256=None)
         u.installed = lambda: None
         u.install = lambda *a: self.fail("must not install")
         self.ctx.http.deny = schema.Unavailable("the download wasn't allowed")
@@ -347,7 +399,7 @@ ultra_performance = false
     def test_a_new_major_version_is_never_installed(self):
         u = self.b.updates
         self.ctx.http.releases = github("6.0.0")
-        u.installed = lambda: {"version": "5.0.0", "path": "/x", "local": True, "owner": "standalone"}
+        u.installed = lambda: {"version": "5.5.0", "path": "/x", "local": True, "owner": "standalone"}
         st = self.b.update_status()
         self.assertEqual((st["state"], st["latest_compat"], st["installed_compat"]), ("newer_available", "unsupported", "tested"))
         with self.assertRaisesRegex(schema.InvalidArgument, "new major version"):
@@ -355,13 +407,13 @@ ultra_performance = false
         self.assertEqual(self.ctx.http.calls, [])
 
     def test_an_older_major_version_is_not_edited_but_updated(self):
-        # MAKO 4.x: profiles aren't written with MAKO 5's options (Pescao 0.3.x is for it), but 5.0 installs over it.
+        # MAKO 4.x: profiles aren't written with MAKO 5's options (Pescao 0.3.x is for it), but 5.5 installs over it.
         u = self.b.updates
-        self.ctx.http.releases = github("5.0.0")
+        self.ctx.http.releases = github("5.5.0")
         u.installed = lambda: {"version": "4.6.0", "path": "/x", "local": True, "owner": "standalone"}
         u.install = lambda archive, expected, extract: "done"
         c = self.b.compat()
-        self.assertEqual((c["installed"], c["compat"], c["tested"]), ("4.6.0", "unsupported", "5.0"))
+        self.assertEqual((c["installed"], c["compat"], c["tested"]), ("4.6.0", "unsupported", "5.5"))
         self.assertRegex(c["blocked"], r"MAKO 4\.6\.0 is from an older series: this Pescao needs MAKO 5\.x.*Pescao 0\.3\.x")
         before = self.path.read_text()
         for call, args in (("profile_set", ("default", "multiplier", 3)), ("profile_create", ("new",)), ("make_custom", ("2000",)),
@@ -372,8 +424,8 @@ ultra_performance = false
         self.assertEqual(self.b.profiles()[0]["name"], "default")  # reading still works
         st = self.b.update_status()
         self.assertEqual((st["state"], st["latest_compat"], st["installed_compat"]), ("newer_available", "tested", "unsupported"))
-        self.assertEqual(self.b.update_install(), {"installed": "5.0.0"})
-        u.installed = lambda: {"version": "5.0.0", "path": "/x", "local": True, "owner": "standalone"}
+        self.assertEqual(self.b.update_install(), {"installed": "5.5.0"})
+        u.installed = lambda: {"version": "5.5.0", "path": "/x", "local": True, "owner": "standalone"}
         self.assertIsNone(self.b.compat()["blocked"])
         self.assertEqual(self.b.profile_set("default", "multiplier", 3), 3)
 
@@ -465,13 +517,34 @@ ultra_performance = false
         import os
         os.environ["MAKO_LAUNCH_CONFIG"] = str(self.path.parent / "launcher.conf")
         self.addCleanup(os.environ.pop, "MAKO_LAUNCH_CONFIG")
-        self.assertEqual(self.b.launcher_get(), {"disable_steam_overlay": True, "enable_hdr": False, "enable_zink": False, "force_alsa_audio": False})
+        self.assertEqual(
+            self.b.launcher_get(),
+            {
+                "disable_steam_overlay": True,
+                "enable_hdr": False,
+                "enable_zink": False,
+                "zink_gamescope_composition": True,
+                "force_alsa_audio": False,
+            },
+        )
         self.assertTrue(self.b.launcher_set("enable_zink", True))
+        self.assertFalse(self.b.launcher_set("zink_gamescope_composition", False))
         self.assertTrue(self.b.launcher_set("enable_hdr", True))  # kept as disable_hdr_exposure, as mako-ui does
         self.assertFalse(self.b.launcher_set("disable_steam_overlay", False))
-        self.assertEqual((self.path.parent / "launcher.conf").read_text(),
-                         "version=1\ndisable_hdr_exposure=0\ndisable_steam_overlay=0\nenable_zink=1\nforce_alsa_audio=0\n")
-        self.assertEqual(self.b.launcher_get(), {"disable_steam_overlay": False, "enable_hdr": True, "enable_zink": True, "force_alsa_audio": False})
+        self.assertEqual(
+            (self.path.parent / "launcher.conf").read_text(),
+            "version=1\ndisable_hdr_exposure=0\ndisable_steam_overlay=0\nenable_zink=1\nzink_gamescope_composition=0\nforce_alsa_audio=0\n",
+        )
+        self.assertEqual(
+            self.b.launcher_get(),
+            {
+                "disable_steam_overlay": False,
+                "enable_hdr": True,
+                "enable_zink": True,
+                "zink_gamescope_composition": False,
+                "force_alsa_audio": False,
+            },
+        )
         (self.path.parent / "launcher.conf").write_text("version=9\n")
         with self.assertRaises(schema.Unavailable):
             self.b.launcher_set("enable_zink", False)
