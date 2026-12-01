@@ -484,7 +484,7 @@ export default defineModule({
             );
           result.replaceChildren(...lines);
         };
-        const tested = await ctx.call<{ tested: string }>("compat").then((c) => c.tested, () => "5.0");
+        const tested = await ctx.call<{ tested: string }>("compat").then((c) => c.tested, () => "5.5");
         el.append(
           ui.info(`This Pescao is tested with MAKO Renderer ${tested}.`),
           ui.info("Stable MAKO Renderer releases from GitHub, installed into ~/.local by MAKO's own installer."),

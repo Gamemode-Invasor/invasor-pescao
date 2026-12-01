@@ -395,6 +395,13 @@
             "when": {
               "frame_generation_provisioned": true
             }
+          },
+          {
+            "key": "anti_lag",
+            "type": "toggle",
+            "label": "Anti-Lag",
+            "default": false,
+            "hint": "Experimental. Sets launch-time frame queue limits for DXVK and VKD3D-Proton. Requires restart."
           }
         ]
       },
@@ -422,6 +429,141 @@
               }
             ],
             "hint": "Only used with HDR on (Manage › Launcher). Quality keeps full precision; Balanced uses compact buffers; Performance also lowers HDR10 motion detail. Output resolution stays the same."
+          }
+        ]
+      },
+      {
+        "section": "Overlay",
+        "open": false,
+        "items": [
+          {
+            "key": "overlay",
+            "type": "toggle",
+            "label": "MAKO overlay",
+            "default": false,
+            "hint": "Shows MAKO's own performance overlay in-game."
+          },
+          {
+            "key": "overlay_style",
+            "type": "select",
+            "label": "Style",
+            "default": "rectangle",
+            "options": [
+              {
+                "value": "rectangle",
+                "label": "Rectangle"
+              },
+              {
+                "value": "bar",
+                "label": "Bar"
+              },
+              {
+                "value": "fps-only",
+                "label": "FPS only"
+              }
+            ],
+            "when": {
+              "overlay": true
+            }
+          },
+          {
+            "key": "overlay_bar_position",
+            "type": "select",
+            "label": "Bar position",
+            "default": "top",
+            "options": [
+              {
+                "value": "top",
+                "label": "Top"
+              },
+              {
+                "value": "bottom",
+                "label": "Bottom"
+              }
+            ],
+            "when": {
+              "overlay": true,
+              "overlay_style": "bar"
+            }
+          },
+          {
+            "key": "overlay_position",
+            "type": "select",
+            "label": "Position",
+            "default": "top-left",
+            "options": [
+              {
+                "value": "top-left",
+                "label": "Top left"
+              },
+              {
+                "value": "top-center",
+                "label": "Top center"
+              },
+              {
+                "value": "top-right",
+                "label": "Top right"
+              },
+              {
+                "value": "center",
+                "label": "Center"
+              },
+              {
+                "value": "bottom-left",
+                "label": "Bottom left"
+              },
+              {
+                "value": "bottom-center",
+                "label": "Bottom center"
+              },
+              {
+                "value": "bottom-right",
+                "label": "Bottom right"
+              }
+            ],
+            "when": {
+              "overlay": true,
+              "overlay_style": [
+                "rectangle",
+                "fps-only"
+              ]
+            }
+          },
+          {
+            "key": "overlay_size",
+            "type": "select",
+            "label": "Size",
+            "default": "medium",
+            "options": [
+              {
+                "value": "small",
+                "label": "Small"
+              },
+              {
+                "value": "medium",
+                "label": "Medium"
+              },
+              {
+                "value": "large",
+                "label": "Large"
+              }
+            ],
+            "when": {
+              "overlay": true
+            }
+          },
+          {
+            "key": "overlay_opacity",
+            "type": "slider",
+            "label": "Opacity",
+            "min": 10,
+            "max": 100,
+            "step": 5,
+            "default": 100,
+            "unit": "%",
+            "when": {
+              "overlay": true
+            }
           }
         ]
       },
@@ -515,6 +657,16 @@
         "label": "Zink",
         "default": false,
         "hint": "Runs OpenGL games through Vulkan (Mesa's Zink), for OpenGL games that need it. All games started with mako-launch, from their next start."
+      },
+      {
+        "key": "zink_gamescope_composition",
+        "type": "toggle",
+        "label": "Zink Gamescope composition",
+        "default": true,
+        "when": {
+          "enable_zink": true
+        },
+        "hint": "With Zink, ask Gamescope to composite instead of scanning out directly. All games started with mako-launch, from their next start."
       },
       {
         "key": "force_alsa_audio",

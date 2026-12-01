@@ -1,22 +1,29 @@
 """mako-launch's own settings (launcher.conf), in its strict format.
 
 Pure stdlib, no Invasor imports: tested on its own (tests/test_launcher.py). Ported from
-MAKO render-v5.0.0 engine/mako-common/src/configuration/launch.cpp (the same as in 4.6.0).
+MAKO render-v5.5.0 engine/mako-common/src/configuration/launch.cpp.
 These apply to every game started through mako-launch, at its next start; they never go in
 conf.toml.
 
     version=1
-    disable_hdr_exposure=0|1     (missing: 1)
-    disable_steam_overlay=0|1    (missing: 1)
-    enable_zink=0|1              (missing: 0)
-    force_alsa_audio=0|1         (missing: 0)
+    disable_hdr_exposure=0|1         (missing: 1)
+    disable_steam_overlay=0|1        (missing: 1)
+    enable_zink=0|1                  (missing: 0)
+    zink_gamescope_composition=0|1   (missing: 1)
+    force_alsa_audio=0|1             (missing: 0)
 """
 import os
 import tempfile
 from pathlib import Path
 
 # In the order mako-launch writes them, with its values for a missing key.
-DEFAULTS = {"disable_hdr_exposure": True, "disable_steam_overlay": True, "enable_zink": False, "force_alsa_audio": False}
+DEFAULTS = {
+    "disable_hdr_exposure": True,
+    "disable_steam_overlay": True,
+    "enable_zink": False,
+    "zink_gamescope_composition": True,
+    "force_alsa_audio": False,
+}
 KEYS = tuple(DEFAULTS)
 
 

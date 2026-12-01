@@ -7,7 +7,7 @@ the release list and downloads with ctx.http (checked against the sha256 GitHub 
 file), and unpacks with the `extract` it passes in (ctx.archive.extract).
 
 - What's installed is read from MAKO itself: its layer library carries its version as
-  a string ("5.0.0"), and ~/.local/share/mako-render/active-renderer.json (written by
+  a string ("5.5.0"), and ~/.local/share/mako-render/active-renderer.json (written by
   both of MAKO's installers) says who owns it, "standalone" or "decky". A Renderer
   managed by MAKO Decky (or installed outside ~/.local) is never touched.
 - Releases: GitHub's release list for eugeniosegala/MAKO. Renderer releases are tagged
@@ -59,7 +59,7 @@ EMBEDDED = re.compile(rb"(?<![\w.-])(\d{1,3}\.\d{1,3}\.\d{1,3}(?:-[0-9A-Za-z.]{1
 # usable (new options just don't show here). A newer major: never installed by Pescao. An
 # older major (4.x): profiles aren't edited (Pescao 0.3.x is the last for MAKO 4), but it
 # can be updated from here.
-TESTED = (5, 0)
+TESTED = (5, 5)
 SUPPORTED_MAJOR = 5
 
 
