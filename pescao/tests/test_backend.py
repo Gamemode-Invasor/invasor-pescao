@@ -142,7 +142,7 @@ class Backend(unittest.TestCase):
         self.b.setup(self.ctx)
         self.b.updates.PREFIX = Path(d.name) / ".local"
         # The MAKO this Pescao is for; never the one installed on the machine running the tests.
-        self.b.updates.installed = lambda: {"version": "5.5.0", "path": "/x", "local": True, "owner": "standalone"}
+        self.b.updates.installed = lambda: {"version": "5.8.0", "path": "/x", "local": True, "owner": "standalone"}
 
     def file(self):
         return tomllib.loads(self.path.read_text())
@@ -279,6 +279,52 @@ class Backend(unittest.TestCase):
             (True, True, "bar", 75),
         )
 
+    def test_mako_5_8_options(self):
+        # A profile from before MAKO 5.8 shows MAKO's defaults and virtual frame_generation_type.
+        got = self.b.profile_get("default")
+        self.assertEqual(
+            (got["frame_generation_type"], got["partitioned_real_fps"], got["fg_camera_input"],
+             got["fg_movement_input"], got["fg_motion_boost"], got["scaling_anti_aliasing"]),
+            ("fixed", 60, "off", "off", "off", False),
+        )
+        for key, value in (
+            ("fg_camera_input", "right-stick"),
+            ("fg_movement_input", "wasd"),
+            ("fg_motion_boost", "strong"),
+            ("scaling_anti_aliasing", True),
+        ):
+            self.assertEqual(self.b.profile_set("default", key, value), value)
+        for key, value in (
+            ("fg_camera_input", "gamepad"),
+            ("fg_movement_input", "dpad"),
+            ("fg_motion_boost", "mild"),
+            ("scaling_anti_aliasing", "yes"),
+            ("frame_generation_type", "turbo"),
+        ):
+            with self.subTest(key=key, value=value), self.assertRaises(schema.InvalidArgument):
+                self.b.profile_set("default", key, value)
+        # Switch Fixed -> Partitioned -> Adaptive -> Fixed; frame_generation_type is never written to conf.toml.
+        self.assertEqual(self.b.profile_set("default", "frame_generation_type", "partitioned"), "partitioned")
+        self.assertEqual(self.b.profile_get("default")["frame_generation_type"], "partitioned")
+        self.assertEqual(self.b.profile_set("default", "partitioned_real_fps", 45), 45)
+        self.assertEqual(self.b.profile_set("default", "frame_generation_type", "adaptive"), "adaptive")
+        self.assertEqual(self.b.profile_get("default")["frame_generation_type"], "adaptive")
+        self.assertEqual(self.b.profile_set("default", "frame_generation_type", "fixed"), "fixed")
+        self.assertEqual(self.b.profile_get("default")["frame_generation_type"], "fixed")
+        p = self.file()["profile"][0]
+        self.assertNotIn("frame_generation_type", p)
+        self.assertEqual(list(p), sorted(p))
+        self.assertEqual(
+            (p["fg_camera_input"], p["fg_movement_input"], p["fg_motion_boost"],
+             p["scaling_anti_aliasing"], p["adaptive"], p["partitioned_real_fps"]),
+            ("right-stick", "wasd", "strong", True, False, 0),
+        )
+        # Legacy "mild" value in conf.toml is normalized to "medium" when read.
+        data = self.file()
+        data["profile"][0]["fg_motion_boost"] = "mild"
+        self.path.write_text(tomlio.dumps(data))
+        self.assertEqual(self.b.profile_get("default")["fg_motion_boost"], "medium")
+
     def test_global(self):
         self.assertEqual(self.b.global_get(), {"allow_fp16": True, "dll": ""})
         self.b.global_set("allow_fp16", False)
@@ -305,7 +351,7 @@ class Backend(unittest.TestCase):
             self.b.profiles()
 
     def test_new_profiles_match_mako_ui(self):
-        # A profile as mako-ui creates it (MAKO 5.5.0), keys in its order.
+        # A profile as mako-ui creates it (MAKO 5.8.0), keys in its order.
         mako_ui = tomllib.loads("""[[profile]]
 adaptive = false
 adaptive_auto_base_fps_cap = false
@@ -317,6 +363,9 @@ anti_lag = false
 base_fps_cap = 0
 dynamic_cadence_probe_interval_seconds = 2.0
 dynamic_cadence_recovery = false
+fg_camera_input = "off"
+fg_motion_boost = "off"
+fg_movement_input = "off"
 flow_scale = 0.8
 frame_generation_enabled = true
 frame_generation_model = "mako-fg"
@@ -336,7 +385,9 @@ overlay_position = "top-left"
 overlay_size = "medium"
 overlay_style = "rectangle"
 pacing = "none"
+partitioned_real_fps = 0
 performance_mode = false
+scaling_anti_aliasing = false
 scaling_enabled = false
 scaling_factor = 1.5
 scaling_method = "mako"
@@ -362,14 +413,14 @@ ultra_performance = false
     def test_updates_only_install_when_newer(self):
         u = self.b.updates
         calls = []
-        self.ctx.http.releases = github("5.6.0")
+        self.ctx.http.releases = github("5.9.0")
         u.install = lambda archive, expected, extract: calls.append((Path(archive).read_bytes(), expected)) or "done"
         mine = {"path": "/x", "local": True, "owner": "standalone"}
-        for have, state in ((None, "not_installed"), ({**mine, "version": "5.6.0"}, "up_to_date"),
-                            ({**mine, "version": "5.7.0"}, "ahead"),
-                            ({**mine, "version": "5.5.0", "owner": "decky"}, "decky"),
-                            ({**mine, "version": "5.5.0", "local": False}, "system"),
-                            ({**mine, "version": "5.5.0"}, "newer_available")):
+        for have, state in ((None, "not_installed"), ({**mine, "version": "5.9.0"}, "up_to_date"),
+                            ({**mine, "version": "5.10.0"}, "ahead"),
+                            ({**mine, "version": "5.8.0", "owner": "decky"}, "decky"),
+                            ({**mine, "version": "5.8.0", "local": False}, "system"),
+                            ({**mine, "version": "5.8.0"}, "newer_available")):
             u.installed = lambda have=have: have
             with self.subTest(state=state):
                 self.assertEqual(self.b.update_status()["state"], state)
@@ -377,18 +428,18 @@ ultra_performance = false
                     with self.assertRaises(schema.InvalidArgument):
                         self.b.update_install()
                 else:
-                    self.assertEqual(self.b.update_install(), {"installed": "5.6.0"})
-        self.assertEqual(calls, [(b"tarball", "5.6.0")] * 2)
-        name = "MAKO-Renderer-v5.6.0-linux.tar.xz"
-        url = f"https://github.com/eugeniosegala/MAKO/releases/download/render-v5.6.0/{name}"
+                    self.assertEqual(self.b.update_install(), {"installed": "5.9.0"})
+        self.assertEqual(calls, [(b"tarball", "5.9.0")] * 2)
+        name = "MAKO-Renderer-v5.9.0-linux.tar.xz"
+        url = f"https://github.com/eugeniosegala/MAKO/releases/download/render-v5.9.0/{name}"
         self.assertEqual([c[:3] for c in self.ctx.http.calls], [(url, name, ("sha256", "ab" * 32))] * 2)  # checked: no question
         self.assertEqual([c[3] for c in self.ctx.http.calls], self.ctx.tasks)
-        self.assertEqual(self.ctx.tasks[0].label, "Updating MAKO Renderer to 5.6.0")
+        self.assertEqual(self.ctx.tasks[0].label, "Updating MAKO Renderer to 5.9.0")
         self.assertEqual(list((u.PREFIX / "share").iterdir()), [])  # the download is removed
 
     def test_without_github_s_checksum_invasor_asks(self):
         u = self.b.updates
-        self.ctx.http.releases = github("5.6.0", sha256=None)
+        self.ctx.http.releases = github("5.9.0", sha256=None)
         u.installed = lambda: None
         u.install = lambda *a: self.fail("must not install")
         self.ctx.http.deny = schema.Unavailable("the download wasn't allowed")
@@ -399,7 +450,7 @@ ultra_performance = false
     def test_a_new_major_version_is_never_installed(self):
         u = self.b.updates
         self.ctx.http.releases = github("6.0.0")
-        u.installed = lambda: {"version": "5.5.0", "path": "/x", "local": True, "owner": "standalone"}
+        u.installed = lambda: {"version": "5.8.0", "path": "/x", "local": True, "owner": "standalone"}
         st = self.b.update_status()
         self.assertEqual((st["state"], st["latest_compat"], st["installed_compat"]), ("newer_available", "unsupported", "tested"))
         with self.assertRaisesRegex(schema.InvalidArgument, "new major version"):
@@ -407,13 +458,13 @@ ultra_performance = false
         self.assertEqual(self.ctx.http.calls, [])
 
     def test_an_older_major_version_is_not_edited_but_updated(self):
-        # MAKO 4.x: profiles aren't written with MAKO 5's options (Pescao 0.3.x is for it), but 5.5 installs over it.
+        # MAKO 4.x: profiles aren't written with MAKO 5's options (Pescao 0.3.x is for it), but 5.8 installs over it.
         u = self.b.updates
-        self.ctx.http.releases = github("5.5.0")
+        self.ctx.http.releases = github("5.8.0")
         u.installed = lambda: {"version": "4.6.0", "path": "/x", "local": True, "owner": "standalone"}
         u.install = lambda archive, expected, extract: "done"
         c = self.b.compat()
-        self.assertEqual((c["installed"], c["compat"], c["tested"]), ("4.6.0", "unsupported", "5.5"))
+        self.assertEqual((c["installed"], c["compat"], c["tested"]), ("4.6.0", "unsupported", "5.8"))
         self.assertRegex(c["blocked"], r"MAKO 4\.6\.0 is from an older series: this Pescao needs MAKO 5\.x.*Pescao 0\.3\.x")
         before = self.path.read_text()
         for call, args in (("profile_set", ("default", "multiplier", 3)), ("profile_create", ("new",)), ("make_custom", ("2000",)),
@@ -424,8 +475,8 @@ ultra_performance = false
         self.assertEqual(self.b.profiles()[0]["name"], "default")  # reading still works
         st = self.b.update_status()
         self.assertEqual((st["state"], st["latest_compat"], st["installed_compat"]), ("newer_available", "tested", "unsupported"))
-        self.assertEqual(self.b.update_install(), {"installed": "5.5.0"})
-        u.installed = lambda: {"version": "5.5.0", "path": "/x", "local": True, "owner": "standalone"}
+        self.assertEqual(self.b.update_install(), {"installed": "5.8.0"})
+        u.installed = lambda: {"version": "5.8.0", "path": "/x", "local": True, "owner": "standalone"}
         self.assertIsNone(self.b.compat()["blocked"])
         self.assertEqual(self.b.profile_set("default", "multiplier", 3), 3)
 

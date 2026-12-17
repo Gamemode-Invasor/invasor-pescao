@@ -1,7 +1,7 @@
 {
   "api": 1,
   "name": "Pescao",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "min_core": "0.3.0",
   "author": "FranjeGueje",
   "description": "Frame generation and scaling profiles for MAKO Renderer: edit them and choose one per game.",
@@ -79,6 +79,97 @@
             }
           },
           {
+            "key": "fg_camera_input",
+            "type": "select",
+            "label": "Camera control",
+            "default": "off",
+            "options": [
+              {
+                "value": "off",
+                "label": "Off"
+              },
+              {
+                "value": "right-stick",
+                "label": "Right stick"
+              },
+              {
+                "value": "left-stick",
+                "label": "Left stick"
+              },
+              {
+                "value": "mouse",
+                "label": "Mouse"
+              }
+            ],
+            "hint": "Control that turns the camera. When it starts, stops or turns sharply, MAKO FG rechecks the latest frames to reduce ghost trails, at a small extra GPU cost. Applies live.",
+            "when": {
+              "frame_generation_provisioned": true,
+              "frame_generation_model": "mako-fg"
+            }
+          },
+          {
+            "key": "fg_movement_input",
+            "type": "select",
+            "label": "Movement control",
+            "default": "off",
+            "options": [
+              {
+                "value": "off",
+                "label": "Off"
+              },
+              {
+                "value": "left-stick",
+                "label": "Left stick"
+              },
+              {
+                "value": "right-stick",
+                "label": "Right stick"
+              },
+              {
+                "value": "wasd",
+                "label": "WASD"
+              },
+              {
+                "value": "arrows",
+                "label": "Arrow keys"
+              }
+            ],
+            "hint": "Control that moves the character. Works alongside Camera control to recheck frames on sharp direction or speed changes. Applies live.",
+            "when": {
+              "frame_generation_provisioned": true,
+              "frame_generation_model": "mako-fg"
+            }
+          },
+          {
+            "key": "fg_motion_boost",
+            "type": "select",
+            "label": "Motion boost",
+            "default": "off",
+            "options": [
+              {
+                "value": "off",
+                "label": "Off"
+              },
+              {
+                "value": "medium",
+                "label": "Medium"
+              },
+              {
+                "value": "strong",
+                "label": "Strong"
+              },
+              {
+                "value": "extreme",
+                "label": "Extreme"
+              }
+            ],
+            "hint": "Softens moving detail in generated frames so camera turns feel smoother at low frame rates. Higher levels trade sharpness for smoothness. Applies live.",
+            "when": {
+              "frame_generation_provisioned": true,
+              "frame_generation_model": "mako-fg"
+            }
+          },
+          {
             "key": "performance_mode",
             "type": "toggle",
             "label": "LSFG Performance",
@@ -93,14 +184,42 @@
             }
           },
           {
-            "key": "adaptive",
-            "type": "toggle",
-            "label": "Adaptive",
-            "default": false,
-            "hint": "Varies the generated frames toward a target frame rate instead of a fixed multiplier.",
+            "key": "frame_generation_type",
+            "type": "select",
+            "label": "Type",
+            "default": "fixed",
+            "options": [
+              {
+                "value": "fixed",
+                "label": "Fixed"
+              },
+              {
+                "value": "adaptive",
+                "label": "Adaptive"
+              },
+              {
+                "value": "partitioned",
+                "label": "Partitioned"
+              }
+            ],
+            "hint": "Fixed uses a constant multiplier. Adaptive varies generated frames toward a target FPS. Partitioned caps real FPS and generates the remaining frames up to the display refresh.",
             "when": {
               "frame_generation_provisioned": true
             }
+          },
+          {
+            "key": "partitioned_real_fps",
+            "type": "number",
+            "label": "Real FPS",
+            "min": 1,
+            "max": 1000,
+            "step": 1,
+            "default": 60,
+            "when": {
+              "frame_generation_provisioned": true,
+              "frame_generation_type": "partitioned"
+            },
+            "hint": "Real frames per second for Partitioned; MAKO generates the rest up to the display refresh (using Multiplier as ceiling). Turns Dynamic cadence recovery off."
           },
           {
             "key": "multiplier",
@@ -111,14 +230,17 @@
             "default": 2,
             "when": {
               "frame_generation_provisioned": true,
-              "adaptive": false
+              "frame_generation_type": [
+                "fixed",
+                "partitioned"
+              ]
             },
-            "hint": "Total frames shown per real frame: 2 doubles the frame rate. Start with 2 and go up only if it helps."
+            "hint": "Total frames shown per real frame: 2 doubles the frame rate. Partitioned uses it as its multiplier ceiling. Start with 2 and go up only if it helps."
           },
           {
             "key": "base_fps_cap",
             "type": "number",
-            "label": "Base FPS cap",
+            "label": "Real FPS limit",
             "min": 0,
             "max": 1000,
             "step": 5,
@@ -128,7 +250,7 @@
               "frame_generation_provisioned": true
             },
             "disabled_when": {
-              "adaptive": true,
+              "frame_generation_type": "adaptive",
               "adaptive_auto_base_fps_cap": true
             }
           },
@@ -162,7 +284,7 @@
         "section": "Adaptive",
         "when": {
           "frame_generation_provisioned": true,
-          "adaptive": true
+          "frame_generation_type": "adaptive"
         },
         "items": [
           {
@@ -183,7 +305,7 @@
             "type": "toggle",
             "label": "Match display refresh rate",
             "default": false,
-            "hint": "Aims at the display's current refresh rate instead of Target FPS, and follows it when it changes during play."
+            "hint": "Aims at the display's current refresh rate (Gamescope or X11 RandR) instead of Target FPS, and follows it when it changes during play."
           },
           {
             "key": "adaptive_max_multiplier",
@@ -313,6 +435,17 @@
               ]
             },
             "hint": "Sharpening strength after scaling."
+          },
+          {
+            "key": "scaling_anti_aliasing",
+            "type": "toggle",
+            "label": "Anti-alias before scaling",
+            "default": false,
+            "when": {
+              "scaling_enabled": true,
+              "scaling_method": "mako"
+            },
+            "hint": "Smooths jagged edges with SMAA in SDR before MAKO Scaler reconstructs the image. Applies live."
           },
           {
             "key": "scaling_supersampling",
@@ -585,7 +718,7 @@
             "type": "toggle",
             "label": "Dynamic cadence recovery",
             "default": false,
-            "hint": "Rechecks the game's native cadence, for games that change frame rate between menus and play. Turning it on clears the real-frame caps (Base FPS cap, Steady base cap, Real frame priority) and GPU headroom."
+            "hint": "Rechecks the game's native cadence, for games that change frame rate between menus and play. Turning it on clears the real-frame caps (Real FPS limit, Partitioned Real FPS, Steady base cap, Real frame priority) and GPU headroom."
           },
           {
             "key": "dynamic_cadence_probe_interval_seconds",

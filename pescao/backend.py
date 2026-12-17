@@ -139,7 +139,11 @@ def profiles():
 
 def profile_get(name):
     """The profile's options, as MAKO uses them (mako.shown: what Ultra performance sets)."""
-    return mako.shown(ctx.forms["profile"].clean(_profile(name)))
+    raw = dict(_profile(name))
+    raw["frame_generation_type"] = mako.fg_type(raw)
+    if raw.get("fg_motion_boost") == "mild":
+        raw["fg_motion_boost"] = "medium"
+    return mako.shown(ctx.forms["profile"].clean(raw))
 
 
 def profile_set(name, key, value):

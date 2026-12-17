@@ -150,7 +150,7 @@ class OffAndOn(unittest.TestCase):
 
 
 class MakoUiRules(unittest.TestCase):
-    """The side effects mako-ui (MAKO 5.5) applies when an option changes."""
+    """The side effects mako-ui (MAKO 5.8) applies when an option changes."""
 
     def profile(self, **kw):
         data = {"version": 2, "global": {"allow_fp16": False}, "profile": [{"name": "p", "flow_scale": 0.5, "performance_mode": False, **kw}]}
@@ -222,12 +222,12 @@ class MakoUiRules(unittest.TestCase):
 
     def test_cadence_recovery_and_real_frame_caps_exclude_each_other(self):
         data, p = self.profile(adaptive_auto_base_fps_cap=True, adaptive_fractional_real_frame_priority="high", base_fps_cap=60,
-                               gpu_headroom_percent=10)
+                               gpu_headroom_percent=10, partitioned_real_fps=45)
         mako.change(data, p, "dynamic_cadence_recovery", True)
         self.assertEqual((p["adaptive_auto_base_fps_cap"], p["adaptive_fractional_real_frame_priority"], p["base_fps_cap"],
-                          p["gpu_headroom_percent"]), (False, "auto", 0, 0))
+                          p["gpu_headroom_percent"], p["partitioned_real_fps"]), (False, "auto", 0, 0, 0))
         for key, value in (("base_fps_cap", 30), ("adaptive_auto_base_fps_cap", True), ("adaptive_fractional_real_frame_priority", "low"),
-                           ("gpu_headroom_percent", 15)):
+                           ("gpu_headroom_percent", 15), ("partitioned_real_fps", 40)):
             p["dynamic_cadence_recovery"] = True
             with self.subTest(key=key):
                 mako.change(data, p, key, value)
@@ -235,7 +235,49 @@ class MakoUiRules(unittest.TestCase):
         p["dynamic_cadence_recovery"] = True
         mako.change(data, p, "base_fps_cap", 0)  # removing a cap doesn't
         mako.change(data, p, "gpu_headroom_percent", 0)
+        mako.change(data, p, "partitioned_real_fps", 0)
         self.assertTrue(p["dynamic_cadence_recovery"])
+
+    def test_frame_generation_type_is_virtual_and_maps_to_adaptive_and_partitioned(self):
+        self.assertEqual(mako.fg_type({}), "fixed")
+        self.assertEqual(mako.fg_type({"adaptive": False, "partitioned_real_fps": 0}), "fixed")
+        self.assertEqual(mako.fg_type({"adaptive": True, "partitioned_real_fps": 60}), "adaptive")
+        self.assertEqual(mako.fg_type({"adaptive": False, "partitioned_real_fps": 45}), "partitioned")
+
+        data = mako.new_config()
+        fixed = mako.create(data, "Fixed", {"frame_generation_type": "fixed", "partitioned_real_fps": 60})
+        self.assertNotIn("frame_generation_type", fixed)
+        self.assertEqual((fixed["adaptive"], fixed["partitioned_real_fps"]), (False, 0))
+
+        part = mako.create(data, "Part", {"frame_generation_type": "partitioned", "partitioned_real_fps": 45})
+        self.assertNotIn("frame_generation_type", part)
+        self.assertEqual((part["adaptive"], part["partitioned_real_fps"]), (False, 45))
+
+        data, p = self.profile(adaptive=False, partitioned_real_fps=0, dynamic_cadence_recovery=True)
+        self.assertEqual(mako.change(data, p, "frame_generation_type", "partitioned"),
+                         ["adaptive", "dynamic_cadence_recovery", "partitioned_real_fps"])
+        self.assertEqual((p["adaptive"], p["partitioned_real_fps"], p["dynamic_cadence_recovery"]), (False, 60, False))
+        self.assertNotIn("frame_generation_type", p)
+
+        mako.change(data, p, "partitioned_real_fps", 45)
+        self.assertEqual(mako.change(data, p, "frame_generation_type", "adaptive"), ["adaptive"])
+        self.assertEqual((p["adaptive"], p["partitioned_real_fps"]), (True, 45))  # preserved for switching back
+
+        self.assertEqual(mako.change(data, p, "frame_generation_type", "partitioned"), ["adaptive", "dynamic_cadence_recovery"])
+        self.assertEqual((p["adaptive"], p["partitioned_real_fps"]), (False, 45))
+
+        self.assertEqual(mako.change(data, p, "frame_generation_type", "fixed"), ["adaptive", "partitioned_real_fps"])
+        self.assertEqual((p["adaptive"], p["partitioned_real_fps"]), (False, 0))
+
+        with self.assertRaises(ValueError):
+            mako.change(data, p, "frame_generation_type", "other")
+
+        for bad in ("60", True, -5):
+            with self.subTest(bad=bad):
+                self.assertEqual(mako.fg_type({"adaptive": False, "partitioned_real_fps": bad}), "fixed")
+                data, malformed = self.profile(adaptive=False, partitioned_real_fps=bad)
+                self.assertIn("partitioned_real_fps", mako.change(data, malformed, "frame_generation_type", "partitioned"))
+                self.assertEqual(malformed["partitioned_real_fps"], 60)
 
     def test_one_setting_for_battery_and_ac(self):
         data, p = self.profile(multiplier=2, handheld={"multiplier": 3}, docked={"multiplier": 4})
