@@ -12,7 +12,7 @@ A module for [Invasor](../invasor) that sets up **MAKO Renderer** (frame generat
   **One setting per profile:** mako-ui can give a profile separate battery and AC settings; Pescao edits a single set of options, used on both. For a profile with separate ones (which MAKO uses instead), Pescao says so and offers to remove them.
 - **Updates:** checks GitHub for the latest stable MAKO Renderer (`render-vX.Y.Z` releases) and installs it with MAKO's own installer, which checks every file, installs in one transaction and keeps your profiles. The download is checked against the sha256 GitHub publishes for it (Invasor would ask you first if a release had none), and the progress shows as a task. The installed version is read from MAKO's own library. A Renderer managed by MAKO Decky, or installed outside `~/.local`, is never touched.
 
-Settings are kept only in MAKO's own files, written the way mako-ui 5.5 writes them, so both tools can be used on the same profiles (one at a time):
+Settings are kept only in MAKO's own files, written the way mako-ui 5.8 writes them, so both tools can be used on the same profiles (one at a time):
 
 - `~/.config/mako-render/conf.toml`: profiles and global options. Pescao keeps every key, keeps a backup (`conf.toml.invasor-backup`) the first time it changes it, and has MAKO check every change (`mako-cli validate`) before it replaces the file, when mako-cli is available. Options that set others behave as in mako-ui (e.g. Ultra performance).
 - `launcher.conf`: mako-launch's Steam overlay, HDR, Zink, Zink Gamescope composition and ALSA options.
@@ -31,7 +31,7 @@ mako-launch applies a Wine workaround for Proton 8 and 9 games whose generated f
 
 ## Requirements
 - Invasor 0.3.0 or newer (`min_core`): updates are downloaded with `ctx.http` and unpacked with `ctx.archive`, launch options are read and set with `ctx.steam`, and Copy uses `ctx.copy`.
-- [MAKO Renderer](https://github.com/eugeniosegala/MAKO) 5.x installed standalone (tested with 5.5.x). Newer 5.x releases work, though options they add may not show in Pescao; a new major version needs a newer Pescao. Pescao 0.3.x is the last for MAKO 4.x: with a MAKO 4.x installed, this Pescao says so and doesn't edit its profiles or global options, but its Updates tab can still update MAKO to 5.x.
+- [MAKO Renderer](https://github.com/eugeniosegala/MAKO) 5.x installed standalone (tested with 5.8.x). Newer 5.x releases work, though options they add may not show in Pescao; a new major version needs a newer Pescao. Pescao 0.3.x is the last for MAKO 4.x: with a MAKO 4.x installed, this Pescao says so and doesn't edit its profiles or global options, but its Updates tab can still update MAKO to 5.x.
 - Your own copy of Lossless Scaling, only for LSFG frame generation and LS1 scaling.
 
 ## Build, test and install

@@ -32,6 +32,8 @@ const forms = new Set<SettingsForm>();
 const CHANGES_OTHERS = new Set([
   "ultra_performance",
   "frame_generation_model",
+  "frame_generation_type",
+  "partitioned_real_fps",
   "dynamic_cadence_recovery",
   "base_fps_cap",
   "adaptive_auto_base_fps_cap",
@@ -484,7 +486,7 @@ export default defineModule({
             );
           result.replaceChildren(...lines);
         };
-        const tested = await ctx.call<{ tested: string }>("compat").then((c) => c.tested, () => "5.5");
+        const tested = await ctx.call<{ tested: string }>("compat").then((c) => c.tested, () => "5.8");
         el.append(
           ui.info(`This Pescao is tested with MAKO Renderer ${tested}.`),
           ui.info("Stable MAKO Renderer releases from GitHub, installed into ~/.local by MAKO's own installer."),

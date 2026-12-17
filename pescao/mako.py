@@ -7,8 +7,10 @@ on its own (tests/test_mako.py).
     [[profile]]         name, active_in = ["<steam appid>", "Game.exe", …], multiplier, …
                         (MAKO 5.0 added frame_generation_model, mako_fg_mode and
                         mailbox_presentation_compatibility; 5.5 added anti_lag and
-                        overlay options; MAKO uses its defaults for those a profile
-                        doesn't have, and so does Pescao.)
+                        overlay options; 5.8 added partitioned_real_fps, fg_camera_input,
+                        fg_movement_input, fg_motion_boost and scaling_anti_aliasing;
+                        MAKO uses its defaults for those a profile doesn't have, and so
+                        does Pescao.)
     [profile.handheld]  optional (MAKO 4.5+, set in mako-ui), with [profile.docked]: the
     [profile.docked]    profile's options on battery and on AC. Pescao edits one general
                         set of options, so it only offers to remove these (unify).
@@ -83,6 +85,17 @@ def create(data, name, values, copy_from=None):
         base = dict(find(data, copy_from))
     else:
         base = {**FIXED, **{k: v for k, v in values.items() if not (k in OPTIONAL_TEXT and v == "")}}
+        if "frame_generation_type" in base:
+            fg = base.pop("frame_generation_type")
+            if fg == "adaptive":
+                base["adaptive"] = True
+                base["partitioned_real_fps"] = 0
+            elif fg == "partitioned":
+                base["adaptive"] = False
+                base["partitioned_real_fps"] = base.get("partitioned_real_fps") or DEFAULT_PARTITIONED_REAL_FPS
+            else:
+                base["adaptive"] = False
+                base["partitioned_real_fps"] = 0
     base.pop("active_in", None)
     base["name"] = name
     profile = {k: base[k] for k in sorted(base)}
@@ -156,6 +169,21 @@ DEFAULT_MODEL = "mako-fg"
 # MAKO FG modes, lightest last; Ultra performance uses at least "performance".
 FG_MODES = ("quality", "balanced", "performance", "extra-performance")
 ULTRA_FG_MODES = FG_MODES[2:]
+FG_TYPES = ("fixed", "adaptive", "partitioned")
+DEFAULT_PARTITIONED_REAL_FPS = 60
+
+
+def _positive_int(value):
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def fg_type(profile):
+    """Virtual frame generation type shown in the UI: fixed, adaptive or partitioned."""
+    if profile.get("adaptive"):
+        return "adaptive"
+    if _positive_int(profile.get("partitioned_real_fps")):
+        return "partitioned"
+    return "fixed"
 
 
 def ultra_flow_scale(profile):
@@ -163,9 +191,26 @@ def ultra_flow_scale(profile):
 
 
 def change(data, profile, key, value):
-    """Set one profile option with the side effects mako-ui (MAKO 5.5) applies, so a
+    """Set one profile option with the side effects mako-ui (MAKO 5.8) applies, so a
     profile edited here ends up as mako-ui would leave it. ValueError if the option is
     locked by another one. Returns the keys changed besides `key`."""
+    if key == "frame_generation_type":
+        if value not in FG_TYPES:
+            raise ValueError(f"unknown frame generation type {value!r}")
+        if value == "fixed":
+            _put(profile, "adaptive", False)
+            _put(profile, "partitioned_real_fps", 0)
+            return ["adaptive", "partitioned_real_fps"]
+        if value == "adaptive":
+            _put(profile, "adaptive", True)
+            return ["adaptive"]
+        _put(profile, "adaptive", False)
+        changed = ["adaptive", "dynamic_cadence_recovery"]
+        if not _positive_int(profile.get("partitioned_real_fps")):
+            _put(profile, "partitioned_real_fps", DEFAULT_PARTITIONED_REAL_FPS)
+            changed.append("partitioned_real_fps")
+        _put(profile, "dynamic_cadence_recovery", False)
+        return sorted(changed)
     also = {}
     ultra = profile.get("ultra_performance")
     if key in ("flow_scale", "performance_mode") and ultra:
@@ -188,9 +233,10 @@ def change(data, profile, key, value):
     elif key == "dynamic_cadence_recovery" and value:
         # Recovery rechecks the native cadence: real-frame caps would fight it.
         also = {"adaptive_auto_base_fps_cap": False, "adaptive_fractional_real_frame_priority": "auto", "base_fps_cap": 0,
-                "gpu_headroom_percent": 0}
+                "gpu_headroom_percent": 0, "partitioned_real_fps": 0}
     elif (key == "base_fps_cap" and value > 0) or (key == "adaptive_auto_base_fps_cap" and value) \
-            or (key == "gpu_headroom_percent" and value > 0) or key == "adaptive_fractional_real_frame_priority":
+            or (key == "gpu_headroom_percent" and value > 0) or (key == "partitioned_real_fps" and value > 0) \
+            or key == "adaptive_fractional_real_frame_priority":
         also = {"dynamic_cadence_recovery": False}
     set_value(profile, key, value)
     for k, v in also.items():
